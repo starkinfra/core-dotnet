@@ -12,6 +12,7 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 - PATCH version when backwards compatible bug **fixes** are implemented.
 
 ## [Unreleased]
+## [0.4.0] - 2026-11-24
 ### Changed
 - signature verification tries the cached Stark public key first and, when it does not match, fetches up to 10 keys once and tries each of them. Only the first usable key is cached, so a key the API no longer lists is rejected once the list is fetched
 ### Added
