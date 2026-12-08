@@ -22,7 +22,6 @@ namespace StarkCoreTests
         public TestParse()
         {
             originalFetcher = Parse.FetchPublicKeys;
-            Cache.StarkPublicKeys = null;
             Cache.StarkPublicKey = null;
             Parse.FetchPublicKeys = (user, host, apiVersion, sdkVersion, query) =>
             {
@@ -34,7 +33,6 @@ namespace StarkCoreTests
         public void Dispose()
         {
             Parse.FetchPublicKeys = originalFetcher;
-            Cache.StarkPublicKeys = null;
             Cache.StarkPublicKey = null;
         }
 
@@ -60,27 +58,86 @@ namespace StarkCoreTests
             Assert.Equal(Content, Verify(Ecdsa.sign(Content, second).toBase64()));
 
             Assert.Single(queries);
-            Assert.Equal(2, Cache.StarkPublicKeys.Count);
         }
 
         [Fact]
         public void TestStaleCacheIsRefetchedAndReplaced()
         {
+            PrivateKey newest = new PrivateKey();
             PrivateKey signer = new PrivateKey();
-            Cache.StarkPublicKeys = new List<PublicKey> { new PrivateKey().publicKey() };
-            body = BodyOf(new PrivateKey(), signer);
+            Cache.StarkPublicKey = new PrivateKey().publicKey();
+            body = BodyOf(newest, signer);
 
             Assert.Equal(Content, Verify(Ecdsa.sign(Content, signer).toBase64()));
 
             Assert.Single(queries);
-            Assert.Equal(2, Cache.StarkPublicKeys.Count);
-            Assert.Equal(signer.publicKey().toPem(), Cache.StarkPublicKeys[1].toPem());
+            Assert.Equal(newest.publicKey().toPem(), Cache.StarkPublicKey.toPem());
+        }
+
+        [Fact]
+        public void TestOlderKeyRemovedFromTheApiIsRejected()
+        {
+            PrivateKey newest = new PrivateKey();
+            PrivateKey older = new PrivateKey();
+            string signature = Ecdsa.sign(Content, older).toBase64();
+            body = BodyOf(newest, older);
+            Verify(signature);
+            body = BodyOf(newest);
+
+            Assert.Throws<InvalidSignatureError>(() => Verify(signature));
+        }
+
+        [Fact]
+        public void TestOlderKeyIsCheckedAgainstAFreshList()
+        {
+            PrivateKey older = new PrivateKey();
+            string signature = Ecdsa.sign(Content, older).toBase64();
+            body = BodyOf(new PrivateKey(), older);
+
+            Verify(signature);
+            Verify(signature);
+
+            Assert.Equal(2, queries.Count);
+        }
+
+        [Fact]
+        public void TestEmptyResponseKeepsTheCachedKey()
+        {
+            PublicKey cached = new PrivateKey().publicKey();
+            Cache.StarkPublicKey = cached;
+            body = BodyOf();
+
+            Assert.Throws<InvalidSignatureError>(() => Verify(Ecdsa.sign(Content, new PrivateKey()).toBase64()));
+
+            Assert.Same(cached, Cache.StarkPublicKey);
+        }
+
+        [Fact]
+        public void TestKeyPinnedAfterAFetchIsUsed()
+        {
+            PrivateKey newest = new PrivateKey();
+            PrivateKey pinned = new PrivateKey();
+            body = BodyOf(newest);
+            Verify(Ecdsa.sign(Content, newest).toBase64());
+            Cache.StarkPublicKey = pinned.publicKey();
+
+            Assert.Equal(Content, Verify(Ecdsa.sign(Content, pinned).toBase64()));
+
+            Assert.Single(queries);
+        }
+
+        [Fact]
+        public void TestGetPublicKeyPemThrowsOnAnEmptyList()
+        {
+            body = BodyOf();
+
+            Assert.Throws<InvalidOperationException>(() => Parse.GetPublicKeyPem(project, "bank", "v2", "0.0.0"));
         }
 
         [Fact]
         public void TestNoMatchRefetchesExactlyOnceAndFails()
         {
-            Cache.StarkPublicKeys = new List<PublicKey> { new PrivateKey().publicKey() };
+            Cache.StarkPublicKey = new PrivateKey().publicKey();
             body = BodyOf(new PrivateKey(), new PrivateKey());
 
             InvalidSignatureError error = Assert.Throws<InvalidSignatureError>(() => Verify(Ecdsa.sign(Content, new PrivateKey()).toBase64()));

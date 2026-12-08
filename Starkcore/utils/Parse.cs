@@ -50,25 +50,18 @@ namespace StarkCore.Utils
         public static bool VerifySignature(string content, Signature signature, User user, string host, string apiVersion, string sdkVersion, bool refresh = false)
         {
 
-            List<PublicKey> publicKeys = Utils.Cache.StarkPublicKeys;
-
-            // A key set in Cache.StarkPublicKey by a caller (pre-warmed or pinned) is still honored.
-            if (publicKeys is null && !(Utils.Cache.StarkPublicKey is null))
-            {
-                publicKeys = new List<PublicKey> { Utils.Cache.StarkPublicKey };
-            }
-
-            if (publicKeys is null || refresh)
-            {
-                publicKeys = GetPublicKeys(user, host, sdkVersion, apiVersion);
-            }
+            // Only the newest key is cached: an older key is trusted only while a fresh /public-key still lists it.
+            PublicKey cached = Utils.Cache.StarkPublicKey;
+            List<PublicKey> publicKeys = cached is null || refresh
+                ? GetPublicKeys(user, host, sdkVersion, apiVersion)
+                : new List<PublicKey> { cached };
 
             return publicKeys.Any(publicKey => Ecdsa.verify(content, signature, publicKey));
         }
 
         public static PublicKey GetPublicKeyPem(User user, string host, string apiVersion, string sdkVersion)
         {
-            return GetPublicKeys(user, host, apiVersion, sdkVersion).FirstOrDefault();
+            return GetPublicKeys(user, host, apiVersion, sdkVersion).First();
         }
 
         public static List<PublicKey> GetPublicKeys(User user, string host, string apiVersion, string sdkVersion)
@@ -82,8 +75,10 @@ namespace StarkCore.Utils
             );
             List<JObject> publicKeys = json.publicKeys.ToObject<List<JObject>>();
             List<PublicKey> publicKeyObjects = publicKeys.Select(publicKey => PublicKey.fromPem((string)publicKey["content"])).ToList();
-            Utils.Cache.StarkPublicKeys = publicKeyObjects;
-            Utils.Cache.StarkPublicKey = publicKeyObjects.FirstOrDefault();
+            if (publicKeyObjects.Count > 0)
+            {
+                Utils.Cache.StarkPublicKey = publicKeyObjects[0];
+            }
             return publicKeyObjects;
         }
 
