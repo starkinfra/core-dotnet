@@ -12,6 +12,8 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 - PATCH version when backwards compatible bug **fixes** are implemented.
 
 ## [Unreleased]
+### Changed
+- signature verification tries every Stark public key returned by the API (up to 10), refetching the list once when none matches
 ### Added
 - PatchMulti method, the PATCH counterpart of Post, to update several resources in one request
 

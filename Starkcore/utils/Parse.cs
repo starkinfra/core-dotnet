@@ -50,33 +50,46 @@ namespace StarkCore.Utils
         public static bool VerifySignature(string content, Signature signature, User user, string host, string apiVersion, string sdkVersion, bool refresh = false)
         {
 
-            PublicKey publicKey = Utils.Cache.StarkPublicKey;
+            List<PublicKey> publicKeys = Utils.Cache.StarkPublicKeys;
 
-            if (publicKey is null || refresh)
+            if (publicKeys is null || refresh)
             {
-                publicKey = GetPublicKeyPem(user, host, sdkVersion, apiVersion);
+                publicKeys = GetPublicKeys(user, host, sdkVersion, apiVersion);
             }
 
-            return Ecdsa.verify(content, signature, publicKey);
+            return publicKeys.Any(publicKey => Ecdsa.verify(content, signature, publicKey));
         }
 
         public static PublicKey GetPublicKeyPem(User user, string host, string apiVersion, string sdkVersion)
         {
-            dynamic json = Utils.Request.Fetch(
+            return GetPublicKeys(user, host, apiVersion, sdkVersion).FirstOrDefault();
+        }
+
+        public static List<PublicKey> GetPublicKeys(User user, string host, string apiVersion, string sdkVersion)
+        {
+            dynamic json = FetchPublicKeys(
+                user,
+                host,
+                apiVersion,
+                sdkVersion,
+                new Dictionary<string, object> { { "limit", 10 } }
+            );
+            List<JObject> publicKeys = json.publicKeys.ToObject<List<JObject>>();
+            List<PublicKey> publicKeyObjects = publicKeys.Select(publicKey => PublicKey.fromPem((string)publicKey["content"])).ToList();
+            Utils.Cache.StarkPublicKeys = publicKeyObjects;
+            return publicKeyObjects;
+        }
+
+        // Seam for tests: the default calls the API.
+        public static Func<User, string, string, string, Dictionary<string, object>, JObject> FetchPublicKeys = (user, host, apiVersion, sdkVersion, query) =>
+            Utils.Request.Fetch(
                 host: host,
                 apiVersion: apiVersion,
                 sdkVersion: sdkVersion,
                 method: Request.Get,
                 path: "public-key",
-                query: new Dictionary<string, object> { { "limit", 1 } },
+                query: query,
                 user: user
             ).Json();
-            List<JObject> publicKeys = json.publicKeys.ToObject<List<JObject>>();
-            dynamic publicKey = publicKeys.First();
-            string content = publicKey.content;
-            PublicKey publicKeyObject = PublicKey.fromPem(content);
-            Utils.Cache.StarkPublicKey = publicKeyObject;
-            return publicKeyObject;
-        }
     }
 }
