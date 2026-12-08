@@ -23,6 +23,7 @@ namespace StarkCoreTests
         {
             originalFetcher = Parse.FetchPublicKeys;
             Cache.StarkPublicKeys = null;
+            Cache.StarkPublicKey = null;
             Parse.FetchPublicKeys = (user, host, apiVersion, sdkVersion, query) =>
             {
                 queries.Add(query);
@@ -34,6 +35,7 @@ namespace StarkCoreTests
         {
             Parse.FetchPublicKeys = originalFetcher;
             Cache.StarkPublicKeys = null;
+            Cache.StarkPublicKey = null;
         }
 
         private static JObject BodyOf(params PrivateKey[] privateKeys)
@@ -95,6 +97,28 @@ namespace StarkCoreTests
             Parse.GetPublicKeyPem(project, "bank", "v2", "0.0.0");
 
             Assert.Equal(10, queries[0]["limit"]);
+        }
+
+        [Fact]
+        public void TestFetchAlsoFillsTheSingleKeyCache()
+        {
+            PrivateKey first = new PrivateKey();
+            body = BodyOf(first, new PrivateKey());
+
+            Parse.GetPublicKeys(project, "bank", "v2", "0.0.0");
+
+            Assert.Equal(first.publicKey().toPem(), Cache.StarkPublicKey.toPem());
+        }
+
+        [Fact]
+        public void TestKeySetInTheSingleKeyCacheIsUsed()
+        {
+            PrivateKey signer = new PrivateKey();
+            Cache.StarkPublicKey = signer.publicKey();
+
+            Assert.Equal(Content, Verify(Ecdsa.sign(Content, signer).toBase64()));
+
+            Assert.Empty(queries);
         }
 
         [Fact]

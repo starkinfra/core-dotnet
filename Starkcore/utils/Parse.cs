@@ -52,6 +52,12 @@ namespace StarkCore.Utils
 
             List<PublicKey> publicKeys = Utils.Cache.StarkPublicKeys;
 
+            // A key set in Cache.StarkPublicKey by a caller (pre-warmed or pinned) is still honored.
+            if (publicKeys is null && !(Utils.Cache.StarkPublicKey is null))
+            {
+                publicKeys = new List<PublicKey> { Utils.Cache.StarkPublicKey };
+            }
+
             if (publicKeys is null || refresh)
             {
                 publicKeys = GetPublicKeys(user, host, sdkVersion, apiVersion);
@@ -77,6 +83,7 @@ namespace StarkCore.Utils
             List<JObject> publicKeys = json.publicKeys.ToObject<List<JObject>>();
             List<PublicKey> publicKeyObjects = publicKeys.Select(publicKey => PublicKey.fromPem((string)publicKey["content"])).ToList();
             Utils.Cache.StarkPublicKeys = publicKeyObjects;
+            Utils.Cache.StarkPublicKey = publicKeyObjects.FirstOrDefault();
             return publicKeyObjects;
         }
 
