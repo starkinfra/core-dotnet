@@ -13,9 +13,17 @@ Given a version number MAJOR.MINOR.PATCH, increment:
 
 ## [Unreleased]
 ### Changed
-- signature verification tries the cached newest Stark public key, then fetches up to 10 keys once and tries each of them. Only the newest key is cached, so a key the API no longer lists is rejected
+- signature verification tries the cached Stark public key first and, when it does not match, fetches up to 10 keys once and tries each of them. Only the first usable key is cached, so a key the API no longer lists is rejected once the list is fetched
 ### Added
 - PatchMulti method, the PATCH counterpart of Post, to update several resources in one request
+### Fixed
+- Stark public key the library cannot read or that is not secp256k1 is skipped instead of failing the verification, and is never cached
+- empty list or list without a usable Stark public key clears the cached key, while transport and contract errors keep it
+- public key response that is not JSON or has no publicKeys list raises UnknownError
+- Parse.VerifySignature with refresh or an empty cache requested the public key with the API and SDK versions swapped, which failed with UnknownError; it now verifies against every listed key
+- only library parse errors become InvalidSignatureError when the signature is parsed
+- 400 response whose errors is not a list of objects raises UnknownError, and no error message created for it carries the response body. On master `{}` and `"errors": null` raised NullReferenceException, `"errors": "x"` and `"errors": 5` raised ArgumentException, and a non-empty object or a list of non-objects raised RuntimeBinderException. `{"errors": {}}` used to produce an InputErrors with no errors and now raises UnknownError, so a caller that caught InputErrors for it must also handle UnknownError
+- the public Parse.GetPublicKeyPem requests limit=10 (was 1), skips keys the library cannot read or that are not secp256k1, caches the first usable key and clears the cached key when none is usable, in which case it raises InvalidOperationException; the library's parse error for an unreadable PEM no longer escapes, and list items without a string content are skipped
 
 ## [0.3.0] - 2026-10-15
 ### Added
