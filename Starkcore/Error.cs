@@ -1,5 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
+using Newtonsoft.Json.Linq;
 
 
 namespace StarkCore.Error
@@ -26,13 +28,16 @@ namespace StarkCore.Error
 
         public InputErrors(string content) : base(content)
         {
-            dynamic json = Utils.Json.Decode(content);
-            dynamic errors = json.errors;
+            JToken errors = Utils.Json.Decode(content)["errors"];
+            if (!(errors is JArray) || errors.Any(error => !(error is JObject)))
+            {
+                throw new UnknownError("The 400 response has no errors list of objects");
+            }
 
             string code;
             string message;
             Errors = new List<ErrorElement>();
-            foreach (dynamic error in errors)
+            foreach (dynamic error in (JArray)errors)
             {
                 code = error.code;
                 message = error.message;
